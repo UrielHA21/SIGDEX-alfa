@@ -1,0 +1,156 @@
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Tecnico {
+  id            String @id @default(uuid())
+  uid_firebase  String @unique
+  nombre        String
+  zona_asignada String
+
+  bitacoras_exploracion  BitacoraExploracion[]
+  reportes_monitoreo     ReporteMonitoreo[]
+  bitacoras_control_foco BitacoraControlFoco[]
+
+  @@map("tecnico")
+}
+
+model HistorialPredio {
+  id              String   @id @default(uuid())
+  no_inscripcion  String
+  nombre_predio   String
+  productor       String
+  municipio       String
+  comunidad       String
+  superficie_ha   Decimal
+  cultivo         String
+  variedad        String
+  estado_vigencia String
+  fecha_registro  DateTime @default(now())
+
+  bitacoras_exploracion  BitacoraExploracion[]
+  reportes_monitoreo     ReporteMonitoreo[]
+  bitacoras_control_foco BitacoraControlFoco[]
+
+  @@map("historial_predio")
+}
+
+model CatalogoProducto {
+  id                                String @id @default(uuid())
+  tipo                              String
+  nombre_comercial                  String
+  ingrediente_activo_especificacion String
+  unidad_medida                     String
+
+  controles_focos_productos ControlFocosProductos[]
+  controles_focos_insumos   ControlFocosInsumos[]
+
+  @@map("catalogo_producto")
+}
+
+model BitacoraExploracion {
+  id                       String    @id @default(uuid())
+  folio_fisico             String?   @unique @db.VarChar(50)
+  id_historial_predio      String
+  id_tecnico               String
+  fecha_exploracion        DateTime
+  etapa_fenologica         String
+  vigencia_exploracion     String
+  estatus_area_explorada   String
+  no_plantas_exploradas    Int
+  no_plantas_infectadas    Int
+  toma_muestra_diagnostico Boolean
+  observaciones            String?   @db.Text
+  firma_timestamp          DateTime?
+  firma_evidencia          String?   @db.Text
+  fecha_sincronizacion     DateTime  @default(now())
+
+  historial_predio HistorialPredio @relation(fields: [id_historial_predio], references: [id])
+  tecnico          Tecnico         @relation(fields: [id_tecnico], references: [id])
+
+  @@map("bitacora_exploracion")
+}
+
+model ReporteMonitoreo {
+  id                   String    @id @default(uuid())
+  folio_fisico         String?   @unique @db.VarChar(50)
+  id_historial_predio  String
+  id_tecnico           String
+  fecha_monitoreo      DateTime
+  plaga_objetivo       String
+  tipo_trampa          String?
+  trampas_revisadas    Int?
+  capturas_totales     Int
+  observaciones        String?   @db.Text
+  firma_timestamp      DateTime?
+  firma_evidencia      String?   @db.Text
+  fecha_sincronizacion DateTime  @default(now())
+
+  historial_predio HistorialPredio @relation(fields: [id_historial_predio], references: [id])
+  tecnico          Tecnico         @relation(fields: [id_tecnico], references: [id])
+
+  @@map("reporte_monitoreo")
+}
+
+model BitacoraControlFoco {
+  id                   String    @id @default(uuid())
+  folio_fisico         String?   @unique @db.VarChar(50)
+  id_historial_predio  String
+  id_tecnico           String
+  fecha_actividad      DateTime
+  observaciones        String?   @db.Text
+  firma_timestamp      DateTime?
+  firma_evidencia      String?   @db.Text
+  fecha_sincronizacion DateTime  @default(now())
+
+  historial_predio HistorialPredio           @relation(fields: [id_historial_predio], references: [id])
+  tecnico          Tecnico                   @relation(fields: [id_tecnico], references: [id])
+  coordenadas      ControlFocosCoordenadas[]
+  productos        ControlFocosProductos[]
+  insumos          ControlFocosInsumos[]
+
+  @@map("bitacora_control_foco")
+}
+
+model ControlFocosCoordenadas {
+  id                       String   @id @default(uuid())
+  bitacora_control_foco_id String
+  latitud                  Decimal? @db.Decimal(10, 8)
+  longitud                 Decimal? @db.Decimal(11, 8)
+  etapa_fenologica         String
+
+  bitacora_control_foco BitacoraControlFoco @relation(fields: [bitacora_control_foco_id], references: [id])
+
+  @@map("control_focos_coordenadas")
+}
+
+model ControlFocosProductos {
+  id                       String @id @default(uuid())
+  bitacora_control_foco_id String
+  id_producto              String
+  dosis                    String
+
+  bitacora_control_foco BitacoraControlFoco @relation(fields: [bitacora_control_foco_id], references: [id])
+  producto              CatalogoProducto    @relation(fields: [id_producto], references: [id])
+
+  @@map("control_focos_productos")
+}
+
+model ControlFocosInsumos {
+  id                       String @id @default(uuid())
+  bitacora_control_foco_id String
+  id_producto              String
+  cantidad                 Int
+
+  bitacora_control_foco BitacoraControlFoco @relation(fields: [bitacora_control_foco_id], references: [id])
+  producto              CatalogoProducto    @relation(fields: [id_producto], references: [id])
+
+  @@map("control_focos_insumos")
+}

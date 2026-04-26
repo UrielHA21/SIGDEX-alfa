@@ -1,0 +1,42 @@
+{
+  "name": "sigdex-backend",
+  "version": "1.0.0",
+  "description": "",
+  "main": "lib/functions/src/index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "build": "tsc",
+    "serve": "npm run build && firebase emulators:start --only functions"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "@prisma/client": "^5.22.0",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/json-schema": "^7.0.15",
+    "@types/node": "^25.6.0",
+    "@types/pg": "^8.20.0",
+    "firebase-tools": "^15.15.0",
+    "prisma": "^5.22.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^6.0.3"
+  },
+  "prisma": {
+    "seed": "ts-node prisma/seed.ts"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "^7.7.0",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^4.22.1",
+    "firebase-functions": "^7.2.5",
+    "pg": "^8.20.0",
+    "zod": "^4.3.6"
+  },
+  "engines": {
+    "node": "24"
+  }
+}
