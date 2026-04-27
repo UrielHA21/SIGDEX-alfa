@@ -13,14 +13,15 @@ export const BitacoraExploracionSchema = z.object({
   id: z.string().uuid(),
   folio_fisico: z.string().nullable().optional(),
   id_historial_predio: z.string(),
+  // El móvil puede enviar uid_firebase; el backend lo resuelve al UUID interno antes del upsert
   id_tecnico: z.string(),
   fecha_exploracion: dateStringSchema,
   etapa_fenologica: z.string(),
-  vigencia_exploracion: z.string(),
+  vigencia_exploracion: z.string().optional().default('VIGENTE'),
   estatus_area_explorada: z.string(),
   no_plantas_exploradas: z.number().int(),
   no_plantas_infectadas: z.number().int(),
-  toma_muestra_diagnostico: z.boolean(),
+  toma_muestra_diagnostico: z.boolean().optional().default(false),
   observaciones: z.string().nullable().optional(),
   firma_timestamp: optionalDateStringSchema,
   firma_evidencia: z.string().nullable().optional(),
@@ -61,29 +62,30 @@ const ControlFocoInsumoSchema = z.object({
   cantidad: z.number().int(),
 });
 
-// Transformamos los arreglos anidados a la estructura de "create" esperada por Prisma
+// BitacoraControlFocoSchema acepta dos formatos:
+// 1. Payload plano del móvil: latitud, longitud, id_producto_aplicado, dosis_aplicada (campos raíz)
+// 2. Payload anidado legacy: coordenadas[], productos[], insumos[] (para compatibilidad)
 export const BitacoraControlFocoSchema = z.object({
   id: z.string().uuid(),
   folio_fisico: z.string().nullable().optional(),
   id_historial_predio: z.string(),
-  id_tecnico: z.string(),
+  id_tecnico: z.string(),                           // uid_firebase; el backend lo resuelve al UUID real
   fecha_actividad: dateStringSchema,
   observaciones: z.string().nullable().optional(),
   firma_timestamp: optionalDateStringSchema,
   firma_evidencia: z.string().nullable().optional(),
-  
-  // Relaciones anidadas opcionales
+
+  // ── Campos planos del móvil (ControlFocosFormScreen) ──
+  latitud: z.union([z.number(), z.string()]).transform((v) => Number(v)).optional(),
+  longitud: z.union([z.number(), z.string()]).transform((v) => Number(v)).optional(),
+  etapa_fenologica: z.string().optional(),          // Para la coordenada; default 'N/A' si no viene
+  id_producto_aplicado: z.string().optional(),
+  dosis_aplicada: z.string().optional(),
+
+  // ── Campos anidados legacy (compatibilidad) ──
   coordenadas: z.array(ControlFocoCoordenadaSchema).optional(),
   productos: z.array(ControlFocoProductoSchema).optional(),
   insumos: z.array(ControlFocoInsumoSchema).optional(),
-}).transform((data) => {
-  const { coordenadas, productos, insumos, ...rest } = data;
-  return {
-    ...rest,
-    ...(coordenadas && coordenadas.length > 0 ? { coordenadas: { create: coordenadas } } : {}),
-    ...(productos && productos.length > 0 ? { productos: { create: productos } } : {}),
-    ...(insumos && insumos.length > 0 ? { insumos: { create: insumos } } : {})
-  };
 });
 
 // Schema principal del payload

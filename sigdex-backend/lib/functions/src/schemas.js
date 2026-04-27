@@ -13,14 +13,15 @@ exports.BitacoraExploracionSchema = zod_1.z.object({
     id: zod_1.z.string().uuid(),
     folio_fisico: zod_1.z.string().nullable().optional(),
     id_historial_predio: zod_1.z.string(),
+    // El móvil puede enviar uid_firebase; el backend lo resuelve al UUID interno antes del upsert
     id_tecnico: zod_1.z.string(),
     fecha_exploracion: dateStringSchema,
     etapa_fenologica: zod_1.z.string(),
-    vigencia_exploracion: zod_1.z.string(),
+    vigencia_exploracion: zod_1.z.string().optional().default('VIGENTE'),
     estatus_area_explorada: zod_1.z.string(),
     no_plantas_exploradas: zod_1.z.number().int(),
     no_plantas_infectadas: zod_1.z.number().int(),
-    toma_muestra_diagnostico: zod_1.z.boolean(),
+    toma_muestra_diagnostico: zod_1.z.boolean().optional().default(false),
     observaciones: zod_1.z.string().nullable().optional(),
     firma_timestamp: optionalDateStringSchema,
     firma_evidencia: zod_1.z.string().nullable().optional(),
@@ -56,28 +57,28 @@ const ControlFocoInsumoSchema = zod_1.z.object({
     id_producto: zod_1.z.string(),
     cantidad: zod_1.z.number().int(),
 });
-// Transformamos los arreglos anidados a la estructura de "create" esperada por Prisma
+// BitacoraControlFocoSchema acepta dos formatos:
+// 1. Payload plano del móvil: latitud, longitud, id_producto_aplicado, dosis_aplicada (campos raíz)
+// 2. Payload anidado legacy: coordenadas[], productos[], insumos[] (para compatibilidad)
 exports.BitacoraControlFocoSchema = zod_1.z.object({
     id: zod_1.z.string().uuid(),
     folio_fisico: zod_1.z.string().nullable().optional(),
     id_historial_predio: zod_1.z.string(),
-    id_tecnico: zod_1.z.string(),
+    id_tecnico: zod_1.z.string(), // uid_firebase; el backend lo resuelve al UUID real
     fecha_actividad: dateStringSchema,
     observaciones: zod_1.z.string().nullable().optional(),
     firma_timestamp: optionalDateStringSchema,
     firma_evidencia: zod_1.z.string().nullable().optional(),
-    // Relaciones anidadas opcionales
+    // ── Campos planos del móvil (ControlFocosFormScreen) ──
+    latitud: zod_1.z.union([zod_1.z.number(), zod_1.z.string()]).transform((v) => Number(v)).optional(),
+    longitud: zod_1.z.union([zod_1.z.number(), zod_1.z.string()]).transform((v) => Number(v)).optional(),
+    etapa_fenologica: zod_1.z.string().optional(), // Para la coordenada; default 'N/A' si no viene
+    id_producto_aplicado: zod_1.z.string().optional(),
+    dosis_aplicada: zod_1.z.string().optional(),
+    // ── Campos anidados legacy (compatibilidad) ──
     coordenadas: zod_1.z.array(ControlFocoCoordenadaSchema).optional(),
     productos: zod_1.z.array(ControlFocoProductoSchema).optional(),
     insumos: zod_1.z.array(ControlFocoInsumoSchema).optional(),
-}).transform((data) => {
-    const { coordenadas, productos, insumos, ...rest } = data;
-    return {
-        ...rest,
-        ...(coordenadas && coordenadas.length > 0 ? { coordenadas: { create: coordenadas } } : {}),
-        ...(productos && productos.length > 0 ? { productos: { create: productos } } : {}),
-        ...(insumos && insumos.length > 0 ? { insumos: { create: insumos } } : {})
-    };
 });
 // Schema principal del payload
 exports.SyncPayloadSchema = zod_1.z.object({

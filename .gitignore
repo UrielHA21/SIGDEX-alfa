@@ -1,11 +1,25 @@
+# Dependencias de Node
 node_modules/
-dist/   
-build/
-*.log
-.DS_Store
+npm-debug.log
+yarn-error.log
+
+# Variables de Entorno (¡Nunca subir credenciales reales!)
 .env
-coverage/
-.idea/
-.vscode/
-*.sql
+.env.*
+!.env.example
+
+# Base de Datos local móvil
+*.db
 *.sqlite
+*.sqlite3
+*.db-journal
+
+# Logs de Firebase y Emuladores
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+
+# Build y Expo
+dist/
+build/
+.expo/

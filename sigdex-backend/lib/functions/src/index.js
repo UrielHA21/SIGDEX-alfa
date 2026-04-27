@@ -38,8 +38,15 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.api = void 0;
 const functions = __importStar(require("firebase-functions"));
+const admin = __importStar(require("firebase-admin"));
 const express_1 = __importDefault(require("express"));
 const cors_1 = __importDefault(require("cors"));
+const crypto_1 = require("crypto");
+const client_1 = require("@prisma/client");
+// Inicializar Firebase Admin SDK (usa credenciales del entorno del emulador automáticamente)
+if (!admin.apps.length) {
+    admin.initializeApp();
+}
 // Asume que la importación es correcta según el entorno (ajusta la ruta si utils está en otra raíz)
 const prisma_1 = __importDefault(require("../../utils/prisma"));
 const schemas_1 = require("./schemas");
@@ -68,7 +75,7 @@ app.get('/health', async (req, res) => {
     }
 });
 // Endpoint 2: Catálogos para Seed Offline-First
-app.get('/api/catalogos/seed', async (req, res) => {
+app.get('/catalogos/seed', async (req, res) => {
     try {
         // Uso estricto de Promise.all() para ejecutar paralelamente las tres consultas sin bloquear el event loop
         const [tecnicos, predios, productos] = await Promise.all([
@@ -92,22 +99,49 @@ app.get('/api/catalogos/seed', async (req, res) => {
     }
 });
 // Endpoint 3: Sincronización UP (Recibe registros del móvil)
-app.post('/api/sync/up', async (req, res) => {
+app.post('/sync/up', async (req, res) => {
+    // ── 1. Verificación del Token Bearer ────────────────────────────────────
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+        res.status(401).json({ status: 'error', message: 'Token de autenticación no proporcionado.' });
+        return;
+    }
+    const idToken = authHeader.split('Bearer ')[1];
+    let decodedToken;
     try {
-        // 1. Validación estricta del payload entrante usando Zod (convierte strings a Date/Prisma.Decimal automáticamente)
+        decodedToken = await admin.auth().verifyIdToken(idToken);
+    }
+    catch (err) {
+        res.status(403).json({ status: 'error', message: 'Token inválido o expirado.' });
+        return;
+    }
+    // ── 2. Resolución de Identidad: uid_firebase → id interno (UUID) ─────────
+    const tecnico = await prisma_1.default.tecnico.findUnique({
+        where: { uid_firebase: decodedToken.uid },
+    });
+    if (!tecnico) {
+        res.status(404).json({
+            status: 'error',
+            message: `Técnico con uid_firebase='${decodedToken.uid}' no encontrado en la base de datos.`,
+        });
+        return;
+    }
+    try {
+        // ── 3. Validación del payload con Zod ─────────────────────────────────
         const payload = schemas_1.SyncPayloadSchema.parse(req.body);
-        // Contadores y registros de auditoría de errores
         const results = {
             bitacorasExploracion: { success: 0, failed: [] },
             bitacorasControlFocos: { success: 0, failed: [] },
             reportesMonitoreo: { success: 0, failed: [] },
         };
-        // 2. Procesar BitacorasExploracion (Idempotencia)
+        // ── 4. BitacorasExploracion: inyectar id_tecnico real e idempotencia ──
         for (const item of payload.bitacorasExploracion) {
             try {
+                // Sobreescribir con el UUID interno resuelto del técnico
+                item.id_tecnico = tecnico.id;
                 await prisma_1.default.bitacoraExploracion.upsert({
                     where: { id: item.id },
-                    update: {}, // No sobreescribir si ya existe (regla Offline-First estricta)
+                    update: {},
                     create: item,
                 });
                 results.bitacorasExploracion.success++;
@@ -117,13 +151,54 @@ app.post('/api/sync/up', async (req, res) => {
                 results.bitacorasExploracion.failed.push(item.id);
             }
         }
-        // 3. Procesar BitacorasControlFoco con sus relaciones
+        // ── 5. BitacorasControlFoco: Nested Write con coordenadas y productos ──
         for (const item of payload.bitacorasControlFocos) {
             try {
+                // Construir el create anidado desde el payload plano del móvil
+                const createData = {
+                    id: item.id,
+                    id_historial_predio: item.id_historial_predio,
+                    id_tecnico: tecnico.id, // UUID real resuelto del token
+                    fecha_actividad: item.fecha_actividad, // Ya convertido a Date por Zod
+                    observaciones: item.observaciones ?? null,
+                    folio_fisico: item.folio_fisico ?? null,
+                };
+                // ── Coordenadas GPS (payload plano del móvil) ─────────────────────
+                if (item.latitud !== undefined && item.longitud !== undefined) {
+                    createData.coordenadas = {
+                        create: {
+                            id: (0, crypto_1.randomUUID)(),
+                            latitud: new client_1.Prisma.Decimal(item.latitud),
+                            longitud: new client_1.Prisma.Decimal(item.longitud),
+                            etapa_fenologica: item.etapa_fenologica ?? 'N/A',
+                        },
+                    };
+                }
+                // ── Producto aplicado (payload plano del móvil) ───────────────────
+                if (item.id_producto_aplicado && item.dosis_aplicada) {
+                    createData.productos = {
+                        create: {
+                            id: (0, crypto_1.randomUUID)(),
+                            id_producto: item.id_producto_aplicado,
+                            dosis: item.dosis_aplicada,
+                        },
+                    };
+                }
+                // ── Relaciones anidadas legacy (si vienen del formato antiguo) ────
+                if (item.coordenadas && item.coordenadas.length > 0) {
+                    createData.coordenadas = { create: item.coordenadas };
+                }
+                if (item.productos && item.productos.length > 0) {
+                    createData.productos = { create: item.productos };
+                }
+                if (item.insumos && item.insumos.length > 0) {
+                    createData.insumos = { create: item.insumos };
+                }
+                console.log(`[DEBUG] BitacoraControlFoco create payload [${item.id}]:`, JSON.stringify(createData, null, 2));
                 await prisma_1.default.bitacoraControlFoco.upsert({
                     where: { id: item.id },
-                    update: {},
-                    create: item,
+                    update: {}, // Idempotente: no sobreescribir si ya existe
+                    create: createData,
                 });
                 results.bitacorasControlFocos.success++;
             }
@@ -132,9 +207,10 @@ app.post('/api/sync/up', async (req, res) => {
                 results.bitacorasControlFocos.failed.push(item.id);
             }
         }
-        // 4. Procesar ReportesMonitoreo
+        // ── 6. ReportesMonitoreo: inyectar id_tecnico real ───────────────────
         for (const item of payload.reportesMonitoreo) {
             try {
+                item.id_tecnico = tecnico.id;
                 await prisma_1.default.reporteMonitoreo.upsert({
                     where: { id: item.id },
                     update: {},
@@ -147,23 +223,22 @@ app.post('/api/sync/up', async (req, res) => {
                 results.reportesMonitoreo.failed.push(item.id);
             }
         }
-        // 5. Devolver resultados de la sincronización
         res.status(200).json({
             status: 'success',
             message: 'Sincronización procesada',
-            results
+            tecnico_resuelto: tecnico.nombre,
+            results,
         });
     }
     catch (error) {
-        console.error('Error de validación o ejecución general en /api/sync/up:', error);
+        console.error('Error de validación o ejecución general en /sync/up:', error);
         res.status(400).json({
             status: 'error',
             message: 'Payload inválido o fallo estructural en la sincronización',
-            error: error instanceof Error ? error.message : String(error)
+            error: error instanceof Error ? error.message : String(error),
         });
     }
     finally {
-        // Protección del pool de MySQL en Laragon (cerrar conexión explícita)
         await prisma_1.default.$disconnect();
     }
 });
