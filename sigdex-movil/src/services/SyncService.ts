@@ -2,7 +2,7 @@ import { getDatabase } from '../database/db';
 import { auth } from '../firebase/config';
 
 // REEMPLAZA con tu ID de proyecto Firebase
-const SYNC_ENDPOINT = 'http://192.168.100.165:5001/demo-no-project/us-central1/api/sync/up';
+const SYNC_ENDPOINT = `${process.env.EXPO_PUBLIC_BACKEND_URL}/sync/up`;
 
 interface SyncQueueRow {
   local_uuid: string;

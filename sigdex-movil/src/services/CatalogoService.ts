@@ -1,7 +1,7 @@
 import { getDatabase } from '../database/db';
 
 // REEMPLAZA '192.168.100.165' POR LA IP IPv4 LOCAL DE TU RED WI-FI (Máquina de desarrollo)
-const ENDPOINT_CATALOGOS = 'http://192.168.100.165:5001/demo-no-project/us-central1/api/catalogos/seed';
+const ENDPOINT_CATALOGOS = `${process.env.EXPO_PUBLIC_BACKEND_URL}/catalogos/seed`;
 
 export interface Tecnico {
   id: string;

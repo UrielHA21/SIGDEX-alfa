@@ -22,7 +22,7 @@ export const auth = initializeAuth(app, {
 
 // REEMPLAZA '192.168.X.X' POR LA IP IPv4 LOCAL DE TU RED WI-FI (Máquina de desarrollo)
 // En dispositivos físicos NO funciona ni 'localhost' ni '10.0.2.2'.
-const EMULATOR_IP = '192.168.100.165';
+const EMULATOR_IP = process.env.EXPO_PUBLIC_SERVER_IP || 'localhost';
 
 // Conectar al emulador de Firebase Auth
 connectAuthEmulator(auth, `http://${EMULATOR_IP}:9099`, { disableWarnings: true });
